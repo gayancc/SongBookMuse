@@ -8,7 +8,7 @@ Use current stable Rust and Node.js 22.13 or newer. Install platform dependencie
 | macOS | `npm run tauri -- build --bundles dmg` | macOS with Xcode. Developer ID, hardened runtime and notarization for a public DMG. |
 | Linux | `npm run tauri -- build --bundles deb,appimage` | WebKitGTK 4.1 and ALSA development dependencies. Build against the intended minimum distribution. |
 | Android | `npm run tauri -- android build --debug --apk --target aarch64` | Android SDK, NDK and Java. Set `ANDROID_HOME` and `NDK_HOME`. The checked-in Android project uses the generated Gradle wrapper. |
-| Google Play | `npm run tauri -- android build --aab` | Distribution signing and keystore setup via the [Tauri Google Play guide](https://v2.tauri.app/distribute/google-play/). |
+| Google Play | `npm run tauri -- android build --aab --config android.conf.json` | Upload key, version codes and CI release steps in [ANDROID.md](ANDROID.md). |
 | iPhone and iPad | `npm run tauri -- ios init` then `npm run tauri -- ios build` on macOS | Xcode, team ID, provisioning, and microphone usage description for the tuner. See [Tauri App Store guide](https://v2.tauri.app/distribute/app-store/). |
 
 The Windows x64 debug installer and Android ARM64 debug APK were built locally. Four Windows WebView2 tests passed. Android package signature and ABI were checked. Android device execution, macOS, Linux and iOS/iPadOS builds, release signing and hosted CI are **NOT EXECUTED**.

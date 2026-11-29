@@ -9,3 +9,5 @@
 *.sbpbackup
 *.musebackup
 *.sqlite*
+/android.conf.json
+/release.conf.json

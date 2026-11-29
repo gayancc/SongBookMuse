@@ -230,7 +230,15 @@ button.key-readout:hover:not(:disabled), button.key-readout:focus-visible, butto
 .set-entry > button:first-child { flex: 1; min-width: 0; justify-content: flex-start; gap: 7px; min-height: 28px; font-size: 12px; background: transparent; border-color: transparent; box-shadow: none; }
 .set-entry-handle { display: inline-flex; flex: none; color: var(--soft); cursor: grab; }
 .set-entry-handle:active { cursor: grabbing; }
-@media (pointer: coarse) { .set-entry-handle { display: none; } }
+@media (pointer: coarse) {
+  .set-entry-handle { display: none; }
+}
+/* Touch platforms (set in main.tsx) keep the desktop layout, but 19px menu rows are too small for fingers. */
+:root[data-touch="true"] .popup-menu { font-size: 14px; min-width: 210px; }
+:root[data-touch="true"] .popup-menu > button { min-height: 40px; height: 40px; padding-left: 28px; }
+:root[data-touch="true"] .popup-check { left: 11px; top: 14px; }
+:root[data-touch="true"] .popup-heading { height: 22px; font-size: 12px; }
+:root[data-touch="true"] .search-row .icon-button { min-width: 40px; }
 /* Drag-to-reorder: the lifted row dims, an accent insertion bar marks where it will land. */
 .set-entry { position: relative; }
 .set-entry[draggable="true"] > button:first-child { cursor: grab; }

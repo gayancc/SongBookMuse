@@ -104,6 +104,101 @@ jobs:
           } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM latest.json
           gh release upload $env:TAG $name "$name.sha256" "$name.sig" latest.json --clobber
 
+  # Signed Android App Bundle for Google Play (see docs/ANDROID.md). Skipped with a notice until the
+  # upload-key secrets exist, so Windows releases are never held up by it. Uploads to Play only when
+  # PLAY_SERVICE_ACCOUNT_JSON is set; Google requires the very first upload to be made by hand.
+  android-bundle:
+    if: contains(github.event.release.tag_name, 'alpha')
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      NDK_VERSION: 28.2.13676358
+    steps:
+      - name: Check upload key
+        id: check
+        run: |
+          if [ "$HAS_KEYSTORE" != "true" ]; then
+            echo "::notice::ANDROID_KEYSTORE_BASE64 is not set; skipping the Android bundle (docs/ANDROID.md)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha(\.[0-9]+)?$ ]]; then
+            echo "::error::Tag '$TAG' must look like v1.2.3-alpha or v1.2.3-alpha.4"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - if: steps.check.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - if: steps.check.outputs.skip != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - if: steps.check.outputs.skip != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - if: steps.check.outputs.skip != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - if: steps.check.outputs.skip != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+
+      - name: Install NDK
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - if: steps.check.outputs.skip != 'true'
+        run: npm ci
+
+      - name: Build signed App Bundle
+        if: steps.check.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          node scripts/android-version.mjs "$VERSION" android.conf.json
+          npm run tauri -- android build --ci --aab --config android.conf.json
+          rm -f "$ANDROID_KEYSTORE_PATH"
+          aab=$(find src-tauri/gen/android/app/build/outputs/bundle -name '*release*.aab' | head -n 1)
+          [ -n "$aab" ] || { echo "::error::No release .aab was produced"; exit 1; }
+          # An unsigned bundle has no META-INF signature files; Play would reject it.
+          unzip -l "$aab" | grep -q 'META-INF/.*\.RSA\|META-INF/.*\.EC' || { echo "::error::The bundle is not signed"; exit 1; }
+          cp "$aab" "SongBookMuse_${VERSION}_android.aab"
+          gh release upload "$TAG" "SongBookMuse_${VERSION}_android.aab" --clobber
+
+      - name: Upload to Google Play
+        if: steps.check.outputs.skip != 'true' && env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.songbookmuse.muse
+          releaseFiles: SongBookMuse_${{ steps.check.outputs.version }}_android.aab
+          releaseName: ${{ steps.check.outputs.version }}
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          # "draft" until the app has been published once on that track; then set PLAY_RELEASE_STATUS=completed.
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+
   # One manifest serves every release, so updates to it run one at a time across releases.
   updater-manifest:
     needs: windows-installer

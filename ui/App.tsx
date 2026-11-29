@@ -39,6 +39,10 @@ import { useAutoScroll } from "./useAutoScroll";
 type Dialog = "settings" | "backup" | "delete-song" | "delete-set" | "delete-folder" | "add-to-set" | "tuner" | null;
 type PromptState = { kind: "new-folder" } | { kind: "rename-folder"; folder: Folder } | { kind: "note"; entry: SetEntry | null } | null;
 const songTypes = ".txt,.pro,.cho,.chordpro,.chopro,.crd,.chords,.cpro,.pdf,.png,.jpg,.jpeg,.webp";
+const backupTypes = ".sbpbackup,.musebackup,.zip";
+/** Android's WebView turns `accept` into MIME types, and chord-sheet and backup extensions have none, so the
+ * system picker greys those files out. Show every file there instead; import still rejects other types. */
+const pickerAccept = (types: string): string | undefined => /Android/i.test(navigator.userAgent) ? undefined : types;
 const blankSet = (): Setlist => ({ id: nil, title: "", date: "", pinned: false, entries: [] });
 const textEntry = (target: EventTarget | null): boolean => target instanceof Element &&
   Boolean(target.closest("input, textarea, select, [contenteditable], dialog"));
@@ -576,8 +580,8 @@ export function App() {
       const labelled = (e.target as Element).closest?.("[aria-label],[title]");
       setHint(labelled?.getAttribute("title") ?? labelled?.getAttribute("aria-label") ?? "");
     }}>
-    <input ref={files} type="file" accept={songTypes} multiple hidden onChange={onImport}/>
-    <input ref={backup} type="file" accept=".sbpbackup,.musebackup,.zip" hidden onChange={e => {
+    <input ref={files} type="file" accept={pickerAccept(songTypes)} multiple hidden onChange={onImport}/>
+    <input ref={backup} type="file" accept={pickerAccept(backupTypes)} hidden onChange={e => {
       const file = e.target.files?.[0];
       e.target.value = "";
       if (file) void action(() => onPreview(file));
