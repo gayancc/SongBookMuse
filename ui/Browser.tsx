@@ -1,8 +1,9 @@
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
-  ArrowDown, ArrowUp, BookOpen, Check, Copy, Folder as FolderIcon, FolderPlus, GripVertical, ListMusic, ListPlus, Lock, Music2, FileText,
+  ArrowDown, ArrowUp, BookOpen, Check, Copy, GripVertical, ListFilter, ListMusic, ListPlus, Lock, Music2, FileText,
   Pencil, Pin, Plus, Printer, Search, Shuffle, Star, StickyNote, Trash2, X
 } from "lucide-react";
+import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { IconButton } from "./components";
 import { duration, type Folder, type SetEntry, type Setlist, type SongSummary } from "./model";
 
@@ -228,27 +229,7 @@ function SongsView(props: BrowserProps) {
     props.setPicked(next);
   }
 
-  const isFolder = (id: string) => filter.kind === "folder" && filter.id === id;
   return <>
-    <div className="browser-tree" role="group" aria-label="Collections">
-      <button className="tree-item" aria-pressed={filter.kind === "all"} onClick={() => props.setFilter({ kind: "all" })}><BookOpen size={14}/>All songs</button>
-      <button className="tree-item" aria-pressed={filter.kind === "favorites"} onClick={() => props.setFilter({ kind: "favorites" })}><Star size={14}/>Favorites</button>
-      {props.folders.map(folder => <div className="tree-folder" key={folder.id}>
-        <button className="tree-item" aria-pressed={isFolder(folder.id)} onClick={() => props.setFilter({ kind: "folder", id: folder.id })}>
-          <FolderIcon size={14}/><span>{folder.name}</span></button>
-        {isFolder(folder.id) && <>
-          <IconButton label={"Rename folder " + folder.name} onClick={() => props.renameFolder(folder)}><Pencil size={12}/></IconButton>
-          <IconButton label={"Delete folder " + folder.name} onClick={() => props.deleteFolder(folder)}><Trash2 size={12}/></IconButton>
-        </>}
-      </div>)}
-      <button className="tree-item tree-add" onClick={props.newFolder}><FolderPlus size={14}/>New folder</button>
-    </div>
-    <div className="browser-filters">
-      <label className="inline-select">Sort
-        <select aria-label="Sort songs" value={props.sort} onChange={e => props.setSort(e.target.value)}>
-          <option value="title">Title</option><option value="artist">Artist</option><option value="number">Number</option><option value="key">Key</option>
-        </select></label>
-    </div>
     <div className="browser-scroll" data-selecting={selection ? "true" : undefined}>
       {props.songs.map((item, index) => <SongRow key={item.id} item={item} active={props.activeSong === item.id}
         checked={selection ? selection.picked.has(item.id) : undefined}
@@ -277,12 +258,45 @@ function SongsView(props: BrowserProps) {
           }}>{selection.target ? (selection.picked.size === 1 ? "Add 1 song" : "Add " + selection.picked.size + " songs") : "Send to setlist..."}</button>
       </div>
     </div> :
-    <div className="browser-footer">{props.songs.length.toLocaleString()} {props.songs.length === 1 ? "song" : "songs"}</div>}
+    <div className="browser-footer">{props.songs.length.toLocaleString()} {props.songs.length === 1 ? "song" : "songs"}
+      {filter.kind !== "all" && " · " + collectionName(filter, props.folders)}</div>}
   </>;
+}
+
+const sortOptions = [["title", "Title"], ["artist", "Artist"], ["number", "Number"], ["key", "Key"]] as const;
+
+function collectionName(filter: LibraryFilter, folders: Folder[]): string {
+  if (filter.kind === "favorites") return "Favorites";
+  if (filter.kind === "folder") return folders.find(f => f.id === filter.id)?.name ?? "Folder";
+  return "All songs";
+}
+
+/** The collections and sort order that used to sit above the list, folded into one dropdown beside the search field. */
+function libraryMenu(props: BrowserProps): MenuItem[] {
+  const { filter, folders } = props;
+  const folder = filter.kind === "folder" ? folders.find(f => f.id === filter.id) : undefined;
+  return [
+    { kind: "heading", label: "Show" },
+    { label: "All songs", checked: filter.kind === "all", run: () => props.setFilter({ kind: "all" }) },
+    { label: "Favorites", checked: filter.kind === "favorites", run: () => props.setFilter({ kind: "favorites" }) },
+    ...folders.map((f): MenuItem => ({ label: f.name, checked: folder?.id === f.id, run: () => props.setFilter({ kind: "folder", id: f.id }) })),
+    { kind: "separator" },
+    { label: "New folder...", run: props.newFolder },
+    ...(folder ? [
+      { label: "Rename folder...", run: () => props.renameFolder(folder) },
+      { label: "Delete folder...", run: () => props.deleteFolder(folder) }
+    ] : []),
+    { kind: "heading", label: "Sort by" },
+    ...sortOptions.map(([value, label]): MenuItem => ({ label, checked: props.sort === value, run: () => props.setSort(value) }))
+  ];
 }
 
 export function Browser(props: BrowserProps) {
   const songs = props.mode === "songs";
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // The menu closes on any outside pointerdown, including one on its own button; remember when so that click doesn't reopen it.
+  const closedAt = useRef(0);
+  const closeMenu = useCallback(() => { closedAt.current = performance.now(); setMenu(null); }, []);
   return <aside className="browser" aria-label="Library browser" onDragOver={e => e.preventDefault()} onDrop={e => {
     e.preventDefault();
     if (!props.busy) props.dropFiles(Array.from(e.dataTransfer.files));
@@ -294,8 +308,17 @@ export function Browser(props: BrowserProps) {
       </nav>
       <IconButton label={songs ? "New song" : "New setlist"} className="icon-button accent" onClick={songs ? props.newSong : props.newSet}><Plus size={16}/></IconButton>
     </div>
-    <label className="search"><Search size={14}/><input type="search" aria-label={songs ? "Search songs" : "Search setlists"}
-      placeholder={songs ? "Search titles, artists, lyrics" : "Search setlists"} value={props.search} onChange={e => props.setSearch(e.target.value)}/></label>
+    <div className="search-row">
+      <label className="search"><Search size={14}/><input type="search" aria-label={songs ? "Search songs" : "Search setlists"}
+        placeholder={songs ? "Search titles, artists, lyrics" : "Search setlists"} value={props.search} onChange={e => props.setSearch(e.target.value)}/></label>
+      {songs && <IconButton label={"Collection and sort: " + collectionName(props.filter, props.folders)} aria-haspopup="menu" aria-expanded={Boolean(menu)}
+        data-active={props.filter.kind !== "all"} onClick={event => {
+          if (menu || performance.now() - closedAt.current < 250) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          setMenu({ x: box.left, y: box.bottom });
+        }}><ListFilter size={15}/></IconButton>}
+    </div>
     {songs ? <SongsView {...props}/> : <SetsView {...props}/>}
+    {menu && songs && <ContextMenu x={menu.x} y={menu.y} items={libraryMenu(props)} close={closeMenu}/>}
   </aside>;
 }

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** A command row, a thin divider, or a FL Studio style section heading bar. */
 export type MenuItem =
-  | { kind?: "item"; label: string; disabled?: boolean; items?: MenuItem[]; run?: () => void }
+  | { kind?: "item"; label: string; disabled?: boolean; checked?: boolean; items?: MenuItem[]; run?: () => void }
   | { kind: "separator" }
   | { kind: "heading"; label: string };
 
@@ -85,13 +85,15 @@ function MenuList({ items, x, y, flipX, close, depth, focusFirst }: MenuListProp
       if (item.kind === "separator") return <div key={"s" + index} className="popup-separator" role="separator"/>;
       if (item.kind === "heading") return <div key={"h" + index} className="popup-heading" role="presentation">{item.label}</div>;
       const parent = Boolean(item.items);
-      return <button key={item.label + index} type="button" role="menuitem" data-index={index} disabled={item.disabled}
+      return <button key={item.label + index} type="button" role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+        aria-checked={item.checked} data-index={index} disabled={item.disabled}
         tabIndex={-1} aria-haspopup={parent ? "menu" : undefined} aria-expanded={parent ? open?.index === index : undefined}
         onMouseEnter={event => {
           event.currentTarget.focus({ preventScroll: true });
           if (parent && !item.disabled) expand(index, event.currentTarget); else setOpen(null);
         }}
         onClick={event => { if (parent) expand(index, event.currentTarget, true); else item.run?.(); }}>
+        {item.checked && <span className="popup-check" aria-hidden="true"/>}
         <span className="popup-label">{item.label}</span>
         {parent && <span className="popup-arrow" aria-hidden="true"/>}
       </button>;
