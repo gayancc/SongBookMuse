@@ -8,7 +8,7 @@ An offline-first digital songbook built on Rust, SQLite and Tauri 2. Use it to o
 
 Windows installers are attached to each [alpha release](https://github.com/gayancc/SongBookMuse/releases). Download `SongBookMuse_<version>_x64-setup.exe` and run it. Alpha builds are not code-signed yet, so Windows SmartScreen may warn about an unknown publisher; choose **More info → Run anyway**. Each installer has a `.sha256` file for checking the download.
 
-To publish a new alpha, create a GitHub release whose tag contains `alpha` (for example `v0.2.0-alpha.1`). The [release workflow](.github/workflows/release.yml) builds the installer and attaches it to that release.
+To publish a new alpha, create a GitHub release whose tag contains `alpha` (for example `v0.2.0-alpha.1`). The [release workflow](.github/workflows/release.yml) builds the signed installer and attaches it to that release. Installed copies then offer the update at their next start; see [In-app updates](docs/UPDATES.md) for the signing keys this needs.
 
 ## Features
 

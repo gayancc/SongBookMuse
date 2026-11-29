@@ -402,6 +402,12 @@ dialog h2 { font-size: 13px; font-weight: 700; }
 dialog footer { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
 fieldset { margin: 12px 0; border: 1px solid var(--edge); border-radius: var(--radius); }
 .dialog-error { color: var(--alert); margin-bottom: 10px; }
+dialog.update-window { width: min(94vw, 480px); }
+.update-notes { margin-top: 10px; max-height: 220px; overflow: auto; padding: 8px 10px; background: var(--well); border-radius: var(--radius); box-shadow: inset 0 1px 3px #0008; font-family: inherit; font-size: 12px; line-height: 1.45; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-progress { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 11px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.update-progress progress { flex: 1; height: 8px; appearance: none; border: 0; border-radius: 2px; background: var(--well); box-shadow: inset 0 1px 2px #0008; overflow: hidden; }
+.update-progress progress::-webkit-progress-bar { background: var(--well); }
+.update-progress progress::-webkit-progress-value { background: linear-gradient(var(--accent-hi), var(--accent)); }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 12px; margin-bottom: 12px; }
 .fields .wide { grid-column: 1/-1; }
 .editor-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }

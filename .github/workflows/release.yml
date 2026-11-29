@@ -1,7 +1,13 @@
 name: Alpha release
 
 # Publish a GitHub release whose tag contains "alpha" (for example v0.2.0-alpha.1).
-# This builds the Windows installer and attaches it, with its SHA-256 checksum, to that release.
+# This builds the signed Windows installer and attaches it, with its SHA-256 checksum, its updater
+# signature and latest.json, to that release. latest.json is also copied to the pre-release tagged
+# "updater", the fixed address installed copies check (alpha releases are pre-releases, so GitHub's
+# /releases/latest never points at them).
+#
+# Needs repository secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, and the
+# repository variable TAURI_UPDATER_PUBKEY holding the matching public key (see docs/UPDATES.md).
 on:
   release:
     types: [published]
@@ -20,6 +26,8 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     defaults:
       run:
         shell: pwsh
@@ -30,12 +38,21 @@ jobs:
 
       - name: Read version from tag
         id: version
+        env:
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           $version = $env:TAG -replace '^v', ''
           if ($version -notmatch '^\d+\.\d+\.\d+-alpha(\.\d+)?$') {
             throw "Tag '$env:TAG' must look like v1.2.3-alpha or v1.2.3-alpha.4"
           }
-          @{ version = $version } | ConvertTo-Json | Set-Content -Encoding utf8 release.conf.json
+          if ($env:HAS_SIGNING_KEY -ne 'true') { throw 'Repository secret TAURI_SIGNING_PRIVATE_KEY is missing' }
+          if (-not $env:UPDATER_PUBKEY) { throw 'Repository variable TAURI_UPDATER_PUBKEY is missing' }
+          @{
+            version = $version
+            bundle  = @{ createUpdaterArtifacts = $true }
+            plugins = @{ updater = @{ pubkey = $env:UPDATER_PUBKEY.Trim() } }
+          } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 release.conf.json
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - uses: actions/setup-node@v4
@@ -52,15 +69,84 @@ jobs:
       - name: Test core library
         run: cargo test --locked -p muse-core
 
-      - name: Build installer
+      - name: Build signed installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri -- build --bundles nsis --config release.conf.json
 
-      - name: Attach installer to release
+      - name: Attach installer and updater files to release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NOTES: ${{ github.event.release.body }}
+          PUBLISHED: ${{ github.event.release.published_at }}
         run: |
           $setup = Get-ChildItem target/release/bundle/nsis -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'No NSIS installer was produced' }
-          $name = "SongBookMuse_${{ steps.version.outputs.version }}_x64-setup.exe"
+          if (-not (Test-Path "$($setup.FullName).sig")) { throw 'No updater signature was produced' }
+          $name = "SongBookMuse_${env:VERSION}_x64-setup.exe"
           Copy-Item $setup.FullName $name
+          Copy-Item "$($setup.FullName).sig" "$name.sig"
           $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
           "$hash  $name" | Set-Content -Encoding ascii "$name.sha256"
-          gh release upload $env:TAG $name "$name.sha256" --clobber
+
+          # The updater verifies the installer against this signature with the public key built into the app.
+          [ordered]@{
+            version   = $env:VERSION
+            notes     = "$env:NOTES".Trim()
+            pub_date  = $env:PUBLISHED
+            platforms = [ordered]@{
+              'windows-x86_64' = [ordered]@{
+                signature = (Get-Content "$name.sig" -Raw).Trim()
+                url       = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$name"
+              }
+            }
+          } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM latest.json
+          gh release upload $env:TAG $name "$name.sha256" "$name.sig" latest.json --clobber
+
+  # One manifest serves every release, so updates to it run one at a time across releases.
+  updater-manifest:
+    needs: windows-installer
+    runs-on: ubuntu-latest
+    concurrency:
+      group: updater-manifest
+      cancel-in-progress: false
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      VERSION: ${{ needs.windows-installer.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Point installed copies at this release
+        run: |
+          # Orders 1.2.3-alpha < 1.2.3-alpha.1 < 1.2.3-alpha.10 (semver); $null for any other form.
+          function Get-ReleaseOrder([string] $version) {
+            if ($version -notmatch '^(\d+\.\d+\.\d+)-alpha(?:\.(\d+))?$') { return $null }
+            [pscustomobject]@{ Core = [version]$Matches[1]; Alpha = if ($Matches[2]) { [int]$Matches[2] } else { -1 } }
+          }
+          gh release download $env:TAG --pattern latest.json --dir mine --clobber
+          $manifestTag = 'updater'
+          gh release view $manifestTag --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $global:LASTEXITCODE = 0
+            gh release create $manifestTag --prerelease --target $env:GITHUB_SHA --title 'Updater manifest' `
+              --notes 'latest.json for the in-app updater. Do not delete this pre-release.'
+          } else {
+            gh release download $manifestTag --pattern latest.json --dir current --clobber 2>$null
+            $global:LASTEXITCODE = 0
+            try {
+              $published = (Get-Content current/latest.json -Raw -ErrorAction Stop | ConvertFrom-Json).version
+              $theirs = Get-ReleaseOrder $published
+            } catch {
+              $theirs = $null  # Missing or unreadable manifest: replace it.
+            }
+            $mine = Get-ReleaseOrder $env:VERSION
+            if ($theirs -and ($theirs.Core -gt $mine.Core -or ($theirs.Core -eq $mine.Core -and $theirs.Alpha -gt $mine.Alpha))) {
+              "Updater already offers $published; leaving it in place."
+              exit 0
+            }
+          }
+          gh release upload $manifestTag mine/latest.json --clobber

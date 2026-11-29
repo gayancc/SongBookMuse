@@ -33,6 +33,7 @@ import { SetEditor } from "./SetEditor";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { SongEditor } from "./SongEditor";
 import { Tuner } from "./Tuner";
+import { UpdatePrompt } from "./UpdatePrompt";
 import { useAutoScroll } from "./useAutoScroll";
 
 type Dialog = "settings" | "backup" | "delete-song" | "delete-set" | "delete-folder" | "add-to-set" | "tuner" | null;
@@ -782,6 +783,7 @@ export function App() {
         setNotice("Added to " + set.title); setDialog(null);
       })}><ListMusic size={16}/>{set.title}</button>)}</div>
     </Modal>}
+    {loaded && <UpdatePrompt/>}
     {popup && <ContextMenu x={popup.x} y={popup.y} items={popup.items} close={closePopup}/>}
     {dialog === "delete-song" && song && <Modal title="Delete song?" close={() => setDialog(null)}>
       <p>{song.title} will be removed from your library and all setlists.</p>

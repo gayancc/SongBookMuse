@@ -1,5 +1,7 @@
 mod midi;
 mod startup;
+#[cfg(desktop)]
+mod updater;
 
 use muse_core::{
     Backup, BackupPreview, FitLayout, FitRequest, Folder, Library, Line, MidiBinding, MidiMessage,
@@ -432,6 +434,9 @@ fn run_app() {
                 midi: Mutex::new(midi::Midi::default()),
             });
             startup::begin(app)?;
+            // Installed desktop copies look for newer GitHub releases; Android updates come from its store.
+            #[cfg(desktop)]
+            updater::register(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
