@@ -2,7 +2,7 @@ mod midi;
 mod startup;
 
 use muse_core::{
-    Backup, BackupPreview, FitLayout, FitRequest, Folder, Library, Line, MidiBinding,
+    Backup, BackupPreview, FitLayout, FitRequest, Folder, Library, Line, MidiBinding, MidiMessage,
     RenderOptions, RestoreMode, RestoreReport, Setlist, Settings, Song, SongSummary,
 };
 use serde::{Deserialize, Serialize};
@@ -337,8 +337,12 @@ pub fn run() {
 }
 
 #[tauri::command]
-async fn midi_ports() -> Command<midi::Ports> {
-    midi::Midi::ports()
+async fn midi_ports(state: State<'_, AppState>) -> Command<midi::Ports> {
+    state
+        .midi
+        .lock()
+        .map_err(|_| "MIDI is unavailable")?
+        .ports()
 }
 
 #[tauri::command]
@@ -347,13 +351,15 @@ async fn midi_connect(
     state: State<'_, AppState>,
     input: Option<String>,
     output: Option<String>,
+    outputs: Option<Vec<String>>,
     bindings: Vec<MidiBinding>,
 ) -> Command<()> {
+    let selected_outputs = outputs.unwrap_or_else(|| output.into_iter().collect());
     state
         .midi
         .lock()
         .map_err(|_| "MIDI is unavailable")?
-        .connect(input, output, bindings, move |action| {
+        .connect(input, selected_outputs, bindings, move |action| {
             let _ = app.emit("midi-action", action);
         })
 }
@@ -366,6 +372,45 @@ async fn midi_open_song(state: State<'_, AppState>, id: String) -> Command<()> {
         .lock()
         .map_err(|_| "MIDI is unavailable")?
         .send(&messages)
+}
+
+#[tauri::command]
+async fn midi_send_preview(state: State<'_, AppState>, messages: Vec<MidiMessage>) -> Command<()> {
+    state
+        .midi
+        .lock()
+        .map_err(|_| "MIDI is unavailable")?
+        .send(&messages)
+}
+
+#[tauri::command]
+async fn midi_identify(state: State<'_, AppState>) -> Command<Vec<midi::DetectedInstrument>> {
+    state
+        .midi
+        .lock()
+        .map_err(|_| "MIDI is unavailable")?
+        .identify()
+}
+
+#[tauri::command]
+async fn midi_capture_start(app: tauri::AppHandle, state: State<'_, AppState>) -> Command<usize> {
+    state
+        .midi
+        .lock()
+        .map_err(|_| "MIDI is unavailable")?
+        .start_capture(move |captured| {
+            let _ = app.emit("midi-captured", captured);
+        })
+}
+
+#[tauri::command]
+async fn midi_capture_stop(state: State<'_, AppState>) -> Command<()> {
+    state
+        .midi
+        .lock()
+        .map_err(|_| "MIDI is unavailable")?
+        .stop_capture();
+    Ok(())
 }
 
 fn run_app() {
@@ -419,6 +464,10 @@ fn run_app() {
             midi_ports,
             midi_connect,
             midi_open_song,
+            midi_send_preview,
+            midi_identify,
+            midi_capture_start,
+            midi_capture_stop,
             prepare_track,
             detect_pitch,
             startup::app_ready

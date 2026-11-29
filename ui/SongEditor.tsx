@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FileText, Music2, PanelLeftClose, PanelLeftOpen, Plus, Upload, X } from "lucide-react";
+import { FileText, Music2, PanelLeftClose, PanelLeftOpen, Play, Plus, Radio, Upload, X } from "lucide-react";
 import { IconButton, Modal, Stepper } from "./components";
 import { Chart } from "./Chart";
-import { MidiEvents } from "./MidiSettings";
+import { summarizeMidi, summarizeMidiLong } from "./midiCues";
+import { useDetectedInstruments } from "./midiDevices";
+import { SongMidiDialog } from "./SongMidiDialog";
 import { encode } from "./commands";
 import { notationOptions, type Settings, type Song, type Track } from "./model";
 import { SourceEditor, sourceStats } from "./editor/SourceEditor";
@@ -39,6 +41,7 @@ function useSectionLabels(source: string, enabled: boolean) {
 interface SongEditorProps { song: Song; settings: Settings; onClose: () => void; onSave: (s: Song) => Promise<void> }
 
 export function SongEditor({ song, settings, onClose, onSave }: SongEditorProps) {
+  useDetectedInstruments();
   const [draft, setDraft] = useState(song);
   const [touched, setTouched] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -49,6 +52,8 @@ export function SongEditor({ song, settings, onClose, onSave }: SongEditorProps)
   const [tags, setTags] = useState(song.tags.join(", "));
   const [pane, setPane] = useState<"source" | "preview">("source");
   const [rackOpen, setRackOpen] = useState(true);
+  const [midiOpen, setMidiOpen] = useState(false);
+  const [midiNotice, setMidiNotice] = useState("");
   const isNew = !song.title;
   const isChart = !song.document;
   const labels = useSectionLabels(draft.source, isChart);
@@ -77,8 +82,11 @@ export function SongEditor({ song, settings, onClose, onSave }: SongEditorProps)
   // Ctrl+S saves wherever focus is while the editor is open, even after a hidden pane drops focus.
   const saveRef = useRef(save);
   saveRef.current = save;
+  const midiOpenRef = useRef(midiOpen);
+  midiOpenRef.current = midiOpen;
   useEffect(() => {
     const shortcut = (event: globalThis.KeyboardEvent) => {
+      if (midiOpenRef.current) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); saveRef.current(); }
     };
     window.addEventListener("keydown", shortcut);
@@ -101,7 +109,7 @@ export function SongEditor({ song, settings, onClose, onSave }: SongEditorProps)
   const preview = { shift: draft.transpose - draft.capo, flats: settings.flats, key: draft.key, ...notationOptions(settings.notation),
     key_spelling: settings.key_spelling, section_order: draft.section_order };
 
-  return <Modal title={isNew ? "New song" : "Edit song"} close={requestClose} className="editor-window">
+  return <><Modal title={isNew ? "New song" : "Edit song"} close={requestClose} className="editor-window">
     <form className="song-editor" data-pane={pane} data-rack={rackOpen} onSubmit={e => { e.preventDefault(); save(); }}>
       <div className="editor-identity">
         <IconButton label={rackOpen ? "Hide song properties" : "Show song properties"} aria-pressed={rackOpen}
@@ -142,7 +150,18 @@ export function SongEditor({ song, settings, onClose, onSave }: SongEditorProps)
                   onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; loadTrack(file); }}/></label>}
           </div>
           {trackError && <p role="alert" className="dialog-error">{trackError}</p>}
-          <MidiEvents events={draft.midi} change={midi => set("midi", midi)}/>
+          <div className="track-slot midi-slot">
+            <button type="button" className="midi-slot-open" title={summarizeMidiLong(draft.midi)} onClick={() => { setMidiNotice(""); setMidiOpen(true); }}>
+              <Radio size={13} aria-hidden="true"/>
+              <span className="track-name">{draft.midi.length ? summarizeMidi(draft.midi) : "MIDI patches…"}</span>
+            </button>
+            {draft.midi.length > 0 && <IconButton label="Test song MIDI" onClick={() => {
+              setMidiNotice("");
+              void invoke("midi_send_preview", { messages: draft.midi })
+                .then(() => setMidiNotice("MIDI sent"), err => setMidiNotice(String(err)));
+            }}><Play size={12}/></IconButton>}
+          </div>
+          {midiNotice && <p className="muted midi-slot-status" role="status">{midiNotice}</p>}
           <details className="rack-notes" open={Boolean(song.notes)}>
             <summary>Notes{draft.notes.trim() ? " ·" : ""}</summary>
             <textarea aria-label="Notes" rows={4} value={draft.notes} placeholder="Cues for the band, reminders" onChange={e => set("notes", e.target.value)}/>
@@ -189,5 +208,7 @@ export function SongEditor({ song, settings, onClose, onSave }: SongEditorProps)
         </>}
       </div>
     </form>
-  </Modal>;
+  </Modal>
+  {midiOpen && <SongMidiDialog songTitle={title} events={draft.midi} change={midi => set("midi", midi)} close={() => setMidiOpen(false)}/>}
+  </>;
 }

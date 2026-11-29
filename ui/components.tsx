@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 export const DialogError = createContext("");
@@ -9,14 +9,15 @@ export function IconButton({ label, children, ...props }: ButtonHTMLAttributes<H
 
 export function Modal({ title, close, children, className }: { title: string; close: () => void; children: ReactNode; className?: string }) {
   const error = useContext(DialogError);
+  const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => { dialog?.close(); };
   }, []);
-  return <dialog ref={ref} className={className} aria-labelledby="modal-title" onCancel={event => { event.preventDefault(); close(); }}>
-    <header><h2 id="modal-title">{title}</h2><IconButton label="Close dialog" onClick={close}><X size={19}/></IconButton></header>
+  return <dialog ref={ref} className={className} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}>
+    <header><h2 id={titleId}>{title}</h2><IconButton label="Close dialog" onClick={close}><X size={19}/></IconButton></header>
     <div className="modal-body">{error && <p className="dialog-error" role="alert">{error}</p>}{children}</div>
   </dialog>;
 }

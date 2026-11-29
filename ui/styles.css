@@ -3,7 +3,11 @@
 * { box-sizing: border-box; }
 :root { font-family: 'DM Sans Variable', system-ui, sans-serif; font-synthesis: none; -webkit-font-smoothing: antialiased; }
 html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
-body { background: #171b1e; }
+/* Desktop chrome: pressing and moving must not start a text selection — Chromium locks the cursor to the
+   I-beam for the whole selection drag, so icons and buttons showed a text cursor while dragging. */
+body { background: #171b1e; user-select: none; -webkit-user-select: none; cursor: default; }
+input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-select: text; }
+input:is(:not([type]), [type="text"], [type="search"], [type="number"], [type="email"], [type="url"]), textarea, [contenteditable="true"] { cursor: text; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .38; cursor: default; }
@@ -410,6 +414,21 @@ fieldset { margin: 12px 0; border: 1px solid var(--edge); border-radius: var(--r
 .button-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .midi-controls, .midi-events { margin-top: 12px; }
 .midi-events summary { cursor: pointer; margin-bottom: 8px; }
+.midi-settings { width: 100%; display: flex !important; flex-direction: column; gap: 10px; }
+.midi-settings-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.midi-settings-state { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--soft); }
+.midi-field-group { width: 100%; }
+.midi-input-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 220px); align-items: center; gap: 10px; width: 100%; }
+.midi-outputs-rack { width: 100%; border: 1px solid var(--edge); border-radius: var(--radius);
+  background: var(--well); overflow: hidden; }
+.midi-outputs-head { padding: 6px 10px; font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .08em; color: var(--quiet); background: color-mix(in srgb, var(--ground), transparent 35%);
+  border-bottom: 1px solid var(--edge); }
+.midi-output-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; }
+.midi-output-row + .midi-output-row { border-top: 1px solid color-mix(in srgb, var(--edge), transparent 55%); }
+.midi-output-name { font-size: 12px; font-weight: 500; color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.midi-bindings-list { width: 100%; border-top: 1px solid color-mix(in srgb, var(--edge), transparent 50%); padding-top: 4px; }
+.midi-settings-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding-top: 2px; }
 .midi-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; padding: 6px 0; }
 .midi-row input { max-width: 70px; }
 .tuner { display: grid; justify-items: center; gap: 12px; padding: 10px 0; }

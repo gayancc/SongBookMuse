@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { RotateCcw, Search, X } from "lucide-react";
 import { IconButton, Modal } from "../components";
 import { defaultSettings, type Settings } from "../model";
+import { loadMidiSetup } from "../MidiSettings";
 import { ago, backupHealth } from "../backup/history";
 import { categories, clock, entries, groups, matches, type Category, type Group, type SettingEntry, type SettingsContext } from "./catalog";
 import { Panel, SettingRow } from "./controls";
@@ -28,8 +29,13 @@ function summary(id: Category, s: Settings, lastExport: number | null): string {
     case "diagrams": return s.diagram_location === "off" ? "Off" : s.instrument[0].toUpperCase() + s.instrument.slice(1) + (s.left_handed ? " · left handed" : "");
     case "performance": return "Scroll " + clock(s.autoscroll_duration) + " · metronome " + (s.metronome_timeout === "never" ? "runs until stopped" : "stops after 10 s");
     case "controllers": {
-      const count = Object.keys(s.keyboard_pedals).length;
-      return count ? count + (count === 1 ? " pedal key" : " pedal keys") : "No pedal keys";
+      const pedals = Object.keys(s.keyboard_pedals).length;
+      const midiOutputs = loadMidiSetup().outputs.length;
+      const parts = [
+        pedals ? pedals + (pedals === 1 ? " pedal key" : " pedal keys") : "No pedal keys",
+        ...(midiOutputs ? [midiOutputs + (midiOutputs === 1 ? " MIDI output" : " MIDI outputs")] : []),
+      ];
+      return parts.join(" · ");
     }
     case "library": return lastExport === null ? "Never exported here" : "Exported " + ago(lastExport);
   }

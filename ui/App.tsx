@@ -17,6 +17,8 @@ import { DocumentView, type InkTool } from "./DocumentView";
 import { Inspector } from "./Inspector";
 import { activePitch, KeyPicker, KeyReadout, type KeyChoices } from "./KeyPicker";
 import { Metronome } from "./Metronome";
+import { loadMidiSetup } from "./MidiSettings";
+import { detectInstruments } from "./midiDevices";
 import { useLastExport, backupName, type LibraryStats } from "./backup/history";
 import { LibraryPanel } from "./backup/LibraryPanel";
 import { RestoreWizard, type RestoreMode, type RestoreResult } from "./backup/RestoreWizard";
@@ -174,6 +176,16 @@ export function App() {
     void action(async () => {
       await refresh();
       setSettings({ ...defaultSettings, ...await invoke<Settings>("settings") });
+      const savedMidi = loadMidiSetup();
+      if (savedMidi.input || savedMidi.outputs.length > 0) {
+        await invoke("midi_connect", {
+          input: savedMidi.input || null,
+          outputs: savedMidi.outputs,
+          bindings: savedMidi.bindings,
+        }).catch(() => { /* Hardware MIDI ports may be unplugged at startup. */ });
+        // Adapters keep their names when moved between keyboards, so re-detect on every start.
+        void detectInstruments().catch(() => { /* Unanswered ports keep their port names. */ });
+      }
       setLoaded(true);
     }).finally(() => {
       // The main window stays hidden behind the splash until the first load settles (errors included).

@@ -53,6 +53,106 @@ dialog.editor-window > .modal-body { padding: 0; flex: 1; min-height: 0; display
 .track-pick:hover { color: var(--accent-hi) !important; }
 .track-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
+/* Song MIDI slot in the property rack + dedicated MIDI studio modal. */
+.midi-slot { padding-left: 0; }
+.midi-slot-open { flex: 1; min-width: 0; min-height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px;
+  border: 0; background: transparent; box-shadow: none; color: var(--soft); font-size: 11.5px; font-weight: 500; text-align: left; }
+.midi-slot-open:hover { color: var(--accent-hi); background: transparent; }
+.midi-slot-open > svg { color: var(--accent); flex: none; }
+.midi-slot-status { font-size: 10.5px; margin: -2px 0 2px; }
+
+dialog.midi-window { width: min(94vw, 720px); max-height: 86dvh; }
+dialog.midi-window[open] { display: flex; flex-direction: column; }
+dialog.midi-window > .modal-body { padding: 0; flex: 1; min-height: 0; display: flex; }
+.midi-dialog { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+.midi-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 10px;
+  background: linear-gradient(var(--chassis-hi), var(--chassis)); border-bottom: 1px solid var(--edge); }
+.midi-toolbar > button { min-height: 28px; }
+.midi-view-switch { margin-left: auto; }
+.midi-rec-active, .midi-rec-active:hover:not(:disabled) { color: var(--accent-hi);
+  background: linear-gradient(var(--selection), color-mix(in srgb, var(--selection), black 22%)); }
+
+.midi-device-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px;
+  background: var(--well); border-bottom: 1px solid var(--edge); }
+.midi-bar-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--quiet); margin-right: 2px; }
+.midi-device-chip { min-height: 24px; padding: 0 9px; gap: 6px; font-size: 11.5px; }
+.midi-device-chip[data-assigned="true"] { color: var(--soft); }
+.midi-device-chip .led { width: 6px; height: 6px; }
+
+.midi-dialog-body { flex: 1; min-height: 220px; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--ground); box-shadow: inset 0 2px 4px #0007; }
+
+.midi-empty-state { margin: auto; max-width: 460px; padding: 18px 20px; display: grid; justify-items: center; gap: 8px; text-align: center;
+  background: var(--chassis); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: inset 0 1px 0 #ffffff10; }
+.midi-empty-state strong { font-size: 13px; color: var(--fg); }
+.midi-empty-state p { margin: 0; font-size: 11.5px; color: var(--soft); line-height: 1.45; }
+.midi-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+
+.midi-cue { background: linear-gradient(var(--chassis-hi), var(--chassis) 48px); border: 1px solid var(--edge);
+  border-radius: var(--radius); box-shadow: inset 0 1px 0 #ffffff10, 0 1px 2px #0006; }
+.midi-cue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 6px 5px 10px;
+  background: color-mix(in srgb, var(--well), transparent 20%); border-bottom: 1px solid var(--edge);
+  border-radius: var(--radius) var(--radius) 0 0; }
+.midi-cue-head select { min-height: 25px; padding: 2px 6px; font-size: 11.5px; }
+.midi-cue-target { font-weight: 600; width: 155px; }
+.midi-cue-mode { width: 196px; }
+.midi-cue-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.midi-cue-actions > button { min-height: 25px; padding: 0 9px; font-size: 11.5px; }
+.midi-cue-actions .icon-button { width: 25px; min-width: 25px; min-height: 25px; background: transparent; border-color: transparent; box-shadow: none; }
+
+/* Yamaha Genos 1–10 Registration Memory hardware step pads, grouped 1–5 | 6–10. */
+.reg-bank { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px; padding: 6px;
+  background: var(--ground); border: 1px solid var(--edge); border-radius: 3px; box-shadow: inset 0 1px 3px #0009; }
+.reg-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.reg-pad { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 6px 2px; border-radius: 2px;
+  background: linear-gradient(var(--chassis-hi), var(--chassis)); border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 #ffffff12, 0 1px 2px #0006; color: var(--soft); }
+.reg-pad:hover { color: var(--fg); }
+.reg-pad span { font: 700 13px ui-monospace, 'Cascadia Mono', Consolas, monospace; line-height: 1; }
+.reg-led { width: 16px; height: 3px; border-radius: 2px; background: var(--ground); box-shadow: inset 0 1px 1px #000a; }
+.reg-pad[data-active="true"] { color: var(--accent-hi);
+  background: linear-gradient(var(--selection), color-mix(in srgb, var(--selection), black 22%)); }
+.reg-pad[data-active="true"] .reg-led { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+/* Synth / Roland XP Patch LCD selector strip: uniform single-row headers and recessed LCD fields. */
+.patch-grid { display: grid; grid-template-columns: minmax(175px, 1.45fr) repeat(3, minmax(84px, 1fr)); gap: 10px; padding: 10px; align-items: end; }
+.patch-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.patch-field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-height: 14px; }
+.patch-field-head b { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--soft); }
+.patch-field-head small { font: 500 10px ui-monospace, 'Cascadia Mono', Consolas, monospace; color: var(--quiet); }
+.patch-stepper-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; gap: 3px; align-items: center; }
+.patch-stepper-row .icon-button { width: 28px; min-width: 28px; min-height: 30px; }
+
+.lcd-field { height: 30px; width: 100%; min-width: 0; padding: 0 8px; text-align: center; font-size: 13.5px; font-weight: 700;
+  color: var(--fg); background: var(--lcd-bg); border: 1px solid #000; border-radius: 2px; box-shadow: inset 0 2px 5px #000c;
+  appearance: textfield; -moz-appearance: textfield; }
+.lcd-field::-webkit-inner-spin-button, .lcd-field::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.lcd-field-accent { font-size: 15px; color: var(--lcd-fg); }
+.lcd-field:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+.raw-cue-body { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 10px; }
+.midi-sysex-field { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; }
+.midi-sysex-field input { text-align: left; font-size: 12px; font-weight: 500; color: var(--lcd-fg); }
+
+.raw-midi-list { display: flex; flex-direction: column; gap: 6px; }
+.midi-raw-card { display: flex; align-items: flex-start; gap: 8px; padding: 8px 8px 8px 10px;
+  background: linear-gradient(var(--chassis-hi), var(--chassis) 40px); border: 1px solid var(--edge); border-radius: var(--radius); }
+.midi-raw-fields { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.midi-raw-fields > label { display: flex; flex-direction: column; gap: 4px; }
+.midi-raw-target { width: 155px; }
+.midi-raw-kind { width: 145px; }
+.midi-raw-num { width: 62px; }
+.midi-raw-fields select { height: 30px; font-size: 12px; }
+.midi-raw-remove { margin-top: 18px; flex: none; background: transparent; border-color: transparent; box-shadow: none; }
+.midi-add-raw { align-self: flex-start; }
+
+.midi-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px;
+  background: var(--chassis); border-top: 1px solid var(--edge); }
+.midi-foot-status { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--soft); min-width: 0; }
+.midi-dialog-foot > button { min-width: 78px; min-height: 28px; justify-content: center; }
+
 /* Source: a flat insert strip with the size readout at its end. */
 .source-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .source-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; min-height: 24px; }
@@ -110,4 +210,8 @@ dialog.editor-window > .modal-body { padding: 0; flex: 1; min-height: 0; display
   .pane-switch { align-self: flex-start; }
   .editor-workspace > .editor-pane { min-height: 380px; }
   .editor-status > button { min-width: 0; }
+  .reg-bank { grid-template-columns: 1fr; gap: 6px; }
+  .patch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .patch-grid > .patch-field:first-child { grid-column: 1 / -1; }
+  .midi-cue-target, .midi-cue-mode { width: auto; flex: 1 1 140px; }
 }

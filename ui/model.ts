@@ -26,9 +26,10 @@ export interface Stroke {
 export interface Folder { id: string; name: string; }
 
 export type MidiMessage =
-  | { kind: "program"; channel: number; program: number }
-  | { kind: "control"; channel: number; controller: number; value: number }
-  | { kind: "note_on" | "note_off"; channel: number; note: number; velocity: number };
+  | { kind: "program"; channel: number; program: number; target?: string }
+  | { kind: "control"; channel: number; controller: number; value: number; target?: string }
+  | { kind: "note_on" | "note_off"; channel: number; note: number; velocity: number; target?: string }
+  | { kind: "sysex"; data: number[]; target?: string };
 
 export interface Track { name: string; mime: string; bytes: string; }
 

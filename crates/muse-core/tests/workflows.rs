@@ -355,25 +355,36 @@ fn midi_validates_channel_and_preserves_bank_select_order() {
             channel: 16,
             controller: 0,
             value: 9,
+            target: Some("FCB1010 OUT".into()),
         },
         MidiMessage::Control {
             channel: 16,
             controller: 32,
             value: 3,
+            target: Some("FCB1010 OUT".into()),
         },
         MidiMessage::Program {
             channel: 16,
             program: 127,
+            target: Some("FCB1010 OUT".into()),
+        },
+        MidiMessage::Sysex {
+            data: vec![
+                0xf0, 0x43, 0x73, 0x01, 0x52, 0x25, 0x11, 0x00, 0x02, 0x00, 0x00, 0xf7,
+            ],
+            target: Some("Genos OUT".into()),
         },
         MidiMessage::NoteOn {
             channel: 1,
             note: 60,
             velocity: 90,
+            target: None,
         },
         MidiMessage::NoteOff {
             channel: 1,
             note: 60,
             velocity: 0,
+            target: None,
         },
     ];
     assert_eq!(
@@ -382,14 +393,33 @@ fn midi_validates_channel_and_preserves_bank_select_order() {
             vec![0xbf, 0, 9],
             vec![0xbf, 32, 3],
             vec![0xcf, 127],
+            vec![
+                0xf0, 0x43, 0x73, 0x01, 0x52, 0x25, 0x11, 0x00, 0x02, 0x00, 0x00, 0xf7
+            ],
             vec![0x90, 60, 90],
             vec![0x80, 60, 0]
         ]
     );
+    assert_eq!(events[0].target(), Some("FCB1010 OUT"));
+    assert_eq!(events[3].target(), Some("Genos OUT"));
+    assert_eq!(events[4].target(), None);
+
+    let legacy: MidiMessage =
+        serde_json::from_str(r#"{"kind":"program","channel":1,"program":58}"#).unwrap();
+    assert_eq!(
+        legacy,
+        MidiMessage::Program {
+            channel: 1,
+            program: 58,
+            target: None
+        }
+    );
+
     assert!(
         MidiMessage::Program {
             channel: 0,
-            program: 0
+            program: 0,
+            target: None
         }
         .bytes()
         .is_err()
@@ -397,11 +427,54 @@ fn midi_validates_channel_and_preserves_bank_select_order() {
     assert!(
         MidiMessage::Program {
             channel: 1,
-            program: 128
+            program: 128,
+            target: None
         }
         .bytes()
         .is_err()
     );
+    assert!(
+        MidiMessage::Sysex {
+            data: vec![0xf0, 0x80, 0xf7],
+            target: None
+        }
+        .bytes()
+        .is_err()
+    );
+    assert!(
+        MidiMessage::Sysex {
+            data: vec![0x43, 0x73, 0xf7],
+            target: None
+        }
+        .bytes()
+        .is_err()
+    );
+    assert_eq!(
+        muse_core::decode_midi_bytes(&[0xb0, 0, 80]),
+        Some(MidiMessage::Control {
+            channel: 1,
+            controller: 0,
+            value: 80,
+            target: None
+        })
+    );
+    assert_eq!(
+        muse_core::decode_midi_bytes(&[0xc0, 58]),
+        Some(MidiMessage::Program {
+            channel: 1,
+            program: 58,
+            target: None
+        })
+    );
+    assert_eq!(
+        muse_core::decode_midi_bytes(&[0xf0, 0x43, 0x73, 0x01, 0x52, 0xf7]),
+        Some(MidiMessage::Sysex {
+            data: vec![0xf0, 0x43, 0x73, 0x01, 0x52, 0xf7],
+            target: None
+        })
+    );
+    assert_eq!(muse_core::decode_midi_bytes(&[0xfe]), None);
+    assert_eq!(muse_core::decode_midi_bytes(&[0x90, 60, 0]), None);
     let mapping = MidiBinding {
         channel: 2,
         number: 60,
