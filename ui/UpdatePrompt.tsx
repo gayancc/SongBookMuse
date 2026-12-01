@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { Modal } from "./components";
-import { ownsWindowChrome } from "./WindowControls";
 
 /** A slow or offline network must never hold the startup check open for long. */
 const CHECK_TIMEOUT_MS = 15_000;
@@ -23,8 +22,8 @@ function megabytes(bytes: number) {
 }
 
 /**
- * Looks for a newer GitHub release once the library has loaded. Desktop only: Android and plain
- * browsers never check. Check failures (offline, no updater in this build) stay silent.
+ * Looks for a newer GitHub release after desktop startup. Check failures (offline, no updater in
+ * this build) stay silent.
  */
 export function UpdatePrompt() {
   const [update, setUpdate] = useState<Update | null>(null);
@@ -33,10 +32,9 @@ export function UpdatePrompt() {
   const [restartNeeded, setRestartNeeded] = useState(false);
 
   useEffect(() => {
-    if (!ownsWindowChrome) return;
     let obsolete = false;
     void check({ timeout: CHECK_TIMEOUT_MS })
-      .then(found => { if (!obsolete) setUpdate(found); else void found?.close(); })
+      .then(found => { if (!obsolete) setUpdate(found); else return found?.close(); })
       .catch(() => { /* Startup checks are silent: offline machines and unsigned builds just skip. */ });
     return () => { obsolete = true; };
   }, []);

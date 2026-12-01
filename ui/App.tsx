@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentType } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { WindowControls, dragWindow } from "./WindowControls";
+import { WindowControls, dragWindow, ownsWindowChrome } from "./WindowControls";
 import {
   BookOpen, ChevronLeft, Columns2, Download, Maximize2, Ellipsis, Eye, FolderUp, Guitar, ListMusic, Minimize, Music2, Pencil, Play,
   Printer, Radio, ScrollText, Settings2, SkipBack, SkipForward, SlidersHorizontal, Square, Star, StickyNote, Trash2, X
@@ -33,8 +33,10 @@ import { SetEditor } from "./SetEditor";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { SongEditor } from "./SongEditor";
 import { Tuner } from "./Tuner";
-import { UpdatePrompt } from "./UpdatePrompt";
 import { useAutoScroll } from "./useAutoScroll";
+
+// Give the splash time to dissolve and the main window time to paint before loading the updater.
+const UPDATE_CHECK_DELAY_MS = 1500;
 
 type Dialog = "settings" | "backup" | "delete-song" | "delete-set" | "delete-folder" | "add-to-set" | "tuner" | null;
 type PromptState = { kind: "new-folder" } | { kind: "rename-folder"; folder: Folder } | { kind: "note"; entry: SetEntry | null } | null;
@@ -106,6 +108,7 @@ export function App() {
   const [savingScrollTime, setSavingScrollTime] = useState(false);
   const [savingSectionOrder, setSavingSectionOrder] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [StartupUpdatePrompt, setStartupUpdatePrompt] = useState<ComponentType | null>(null);
   const [menu, setMenu] = useState(false);
   const [printSet, setPrintSet] = useState(false);
   const [popup, setPopup] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -178,6 +181,8 @@ export function App() {
   }, [action, changeSong, resetView]);
 
   useEffect(() => {
+    let active = true;
+    let updateTimer: number | undefined;
     void action(async () => {
       await refresh();
       setSettings({ ...defaultSettings, ...await invoke<Settings>("settings") });
@@ -194,8 +199,17 @@ export function App() {
       setLoaded(true);
     }).finally(() => {
       // The main window stays hidden behind the splash until the first load settles (errors included).
-      void invoke("app_ready").catch(() => {});
+      void invoke("app_ready").then(() => {
+        if (active && ownsWindowChrome) {
+          updateTimer = window.setTimeout(() => {
+            void import("./UpdatePrompt").then(({ UpdatePrompt }) => {
+              if (active) setStartupUpdatePrompt(() => UpdatePrompt);
+            }).catch(() => { /* An unavailable updater must leave the app usable. */ });
+          }, UPDATE_CHECK_DELAY_MS);
+        }
+      }).catch(() => {});
     });
+    return () => { active = false; window.clearTimeout(updateTimer); };
   }, [action, refresh]);
 
   useEffect(() => {
@@ -787,7 +801,7 @@ export function App() {
         setNotice("Added to " + set.title); setDialog(null);
       })}><ListMusic size={16}/>{set.title}</button>)}</div>
     </Modal>}
-    {loaded && <UpdatePrompt/>}
+    {loaded && StartupUpdatePrompt && <StartupUpdatePrompt/>}
     {popup && <ContextMenu x={popup.x} y={popup.y} items={popup.items} close={closePopup}/>}
     {dialog === "delete-song" && song && <Modal title="Delete song?" close={() => setDialog(null)}>
       <p>{song.title} will be removed from your library and all setlists.</p>
