@@ -350,20 +350,24 @@ async fn midi_ports(state: State<'_, AppState>) -> Command<midi::Ports> {
 #[tauri::command]
 async fn midi_connect(
     app: tauri::AppHandle,
-    state: State<'_, AppState>,
     input: Option<String>,
     output: Option<String>,
     outputs: Option<Vec<String>>,
     bindings: Vec<MidiBinding>,
 ) -> Command<()> {
     let selected_outputs = outputs.unwrap_or_else(|| output.into_iter().collect());
-    state
-        .midi
-        .lock()
-        .map_err(|_| "MIDI is unavailable")?
-        .connect(input, selected_outputs, bindings, move |action| {
-            let _ = app.emit("midi-action", action);
-        })
+    tauri::async_runtime::spawn_blocking(move || {
+        let handle = app.clone();
+        app.state::<AppState>()
+            .midi
+            .lock()
+            .map_err(|_| "MIDI is unavailable")?
+            .connect(input, selected_outputs, bindings, move |action| {
+                let _ = handle.emit("midi-action", action);
+            })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

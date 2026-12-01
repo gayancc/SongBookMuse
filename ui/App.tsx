@@ -186,26 +186,30 @@ export function App() {
     void action(async () => {
       await refresh();
       setSettings({ ...defaultSettings, ...await invoke<Settings>("settings") });
-      const savedMidi = loadMidiSetup();
-      if (savedMidi.input || savedMidi.outputs.length > 0) {
-        await invoke("midi_connect", {
-          input: savedMidi.input || null,
-          outputs: savedMidi.outputs,
-          bindings: savedMidi.bindings,
-        }).catch(() => { /* Hardware MIDI ports may be unplugged at startup. */ });
-        // Adapters keep their names when moved between keyboards, so re-detect on every start.
-        void detectInstruments().catch(() => { /* Unanswered ports keep their port names. */ });
-      }
       setLoaded(true);
     }).finally(() => {
       // The main window stays hidden behind the splash until the first load settles (errors included).
       void invoke("app_ready").then(() => {
-        if (active && ownsWindowChrome) {
+        if (!active) return;
+        if (ownsWindowChrome) {
           updateTimer = window.setTimeout(() => {
             void import("./UpdatePrompt").then(({ UpdatePrompt }) => {
               if (active) setStartupUpdatePrompt(() => UpdatePrompt);
             }).catch(() => { /* An unavailable updater must leave the app usable. */ });
           }, UPDATE_CHECK_DELAY_MS);
+        }
+
+        // Native MIDI drivers can take a long time to reopen saved ports.
+        const savedMidi = loadMidiSetup();
+        if (savedMidi.input || savedMidi.outputs.length > 0) {
+          void invoke("midi_connect", {
+            input: savedMidi.input || null,
+            outputs: savedMidi.outputs,
+            bindings: savedMidi.bindings,
+          }).catch(() => { /* Hardware MIDI ports may be unplugged at startup. */ }).then(() => {
+            // Adapters keep their names when moved between keyboards, so re-detect on every start.
+            if (active) return detectInstruments().catch(() => { /* Unanswered ports keep their port names. */ });
+          });
         }
       }).catch(() => {});
     });

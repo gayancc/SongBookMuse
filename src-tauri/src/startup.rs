@@ -2,9 +2,8 @@
 //! desktop. The front end calls `app_ready` once its first data load settles; the main window is
 //! then shown and the splash dissolves and closes. Android keeps its system launch screen.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
 
 /// Label of the hidden main window declared in `tauri.conf.json`.
@@ -12,43 +11,19 @@ const MAIN: &str = "main";
 /// Label of the splash window created at startup on desktop.
 #[cfg(desktop)]
 const SPLASH: &str = "splash";
-/// Lets the splash's intro (disc, bars, title) play this long after its first paint.
-const MINIMUM: Duration = Duration::from_millis(1500);
-/// Never holds a ready app back longer than this from launch, even if the splash is slow to paint.
-const LONGEST_HOLD: Duration = Duration::from_millis(3500);
-/// Event the splash page sends after its first frame.
-#[cfg(desktop)]
-const SHOWN_EVENT: &str = "splash-shown";
 /// Length of the splash's dissolve animation (`splash.css`).
 #[cfg(desktop)]
 const DISSOLVE: Duration = Duration::from_millis(480);
 /// Shows the main window even if the front end never reports ready.
 const FALLBACK: Duration = Duration::from_secs(20);
 
-pub struct Startup {
-    started: Instant,
-    /// When the splash first painted; `None` until it reports (and always on mobile).
-    shown: Mutex<Option<Instant>>,
+struct Startup {
     revealed: AtomicBool,
-}
-
-impl Startup {
-    /// How long a ready app should still wait so the splash intro is not cut short.
-    fn hold(&self) -> Duration {
-        let from_launch = LONGEST_HOLD.saturating_sub(self.started.elapsed());
-        match self.shown.lock().ok().and_then(|shown| *shown) {
-            Some(shown) => MINIMUM.saturating_sub(shown.elapsed()).min(from_launch),
-            None if cfg!(desktop) => from_launch,
-            None => Duration::ZERO,
-        }
-    }
 }
 
 /// Registers the startup state and, on desktop, opens the splash over the hidden main window.
 pub fn begin<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     app.manage(Startup {
-        started: Instant::now(),
-        shown: Mutex::new(None),
         revealed: AtomicBool::new(false),
     });
     #[cfg(desktop)]
@@ -79,12 +54,6 @@ fn open_splash<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let builder = builder.transparent(true);
     builder.build()?;
-    let handle = app.handle().clone();
-    tauri::Listener::once(app, SHOWN_EVENT, move |_| {
-        if let Ok(mut shown) = handle.state::<Startup>().shown.lock() {
-            shown.get_or_insert_with(Instant::now);
-        }
-    });
     Ok(())
 }
 
@@ -111,16 +80,5 @@ fn reveal<R: Runtime>(app: &AppHandle<R>) {
 /// Called by the front end when its first library and settings load has settled.
 #[tauri::command]
 pub async fn app_ready<R: Runtime>(app: AppHandle<R>) {
-    let _ = tauri::async_runtime::spawn_blocking(move || {
-        // Re-check after each short wait: the splash may report its first paint meanwhile.
-        loop {
-            let wait = app.state::<Startup>().hold();
-            if wait.is_zero() {
-                break;
-            }
-            std::thread::sleep(wait.min(Duration::from_millis(100)));
-        }
-        reveal(&app);
-    })
-    .await;
+    let _ = tauri::async_runtime::spawn_blocking(move || reveal(&app)).await;
 }

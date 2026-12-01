@@ -1,12 +1,10 @@
 import "@fontsource-variable/dm-sans";
 import "./splash.css";
 import { isTauri } from "@tauri-apps/api/core";
-import { emit, listen } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
 
 /** Event the shell sends when the main window is shown and the splash should dissolve. */
 const EXIT_EVENT = "splash-exit";
-/** Event telling the shell the intro is on screen, so its minimum display time starts now. */
-const SHOWN_EVENT = "splash-shown";
 const AMBER = [245, 160, 58] as const;
 const LEAF = [207, 222, 156] as const;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -122,5 +120,4 @@ addEventListener("resize", resize);
 if (!calm) requestAnimationFrame(frame);
 if (isTauri()) {
   void listen(EXIT_EVENT, exit);
-  requestAnimationFrame(() => requestAnimationFrame(() => void emit(SHOWN_EVENT).catch(() => {})));
 }

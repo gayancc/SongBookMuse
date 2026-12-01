@@ -1,4 +1,4 @@
-import { test, expect, chromium, type Browser, type Page } from "@playwright/test";
+import { test, expect, chromium, type Browser, type Page, type Request, type Route } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1033,4 +1033,44 @@ test("shows the main window after the splash and closes the splash", async () =>
     const targets: { url: string }[] = await (await fetch("http://127.0.0.1:19220/json/list")).json();
     return targets.some(target => target.url.includes("splash"));
   }, { timeout: 25000 }).toBe(false);
+});
+
+test("opens the library and song editor while saved MIDI ports are still connecting", async () => {
+  const previousSetup = await page.evaluate(() => {
+    const previous = localStorage.getItem("midi-setup");
+    localStorage.setItem("midi-setup", JSON.stringify({ input: "slow MIDI port", outputs: [], bindings: [] }));
+    return previous;
+  });
+  const startupCommands: string[] = [];
+  const midiConnectUrl = "http://ipc.localhost/midi_connect";
+  const recordReady = (request: Request) => {
+    if (request.url() === "http://ipc.localhost/app_ready" && request.method() === "POST") {
+      startupCommands.push("app_ready");
+    }
+  };
+  let finishMidi!: () => void;
+  const midiPending = new Promise<void>(resolve => { finishMidi = resolve; });
+  const holdMidi = async (route: Route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    startupCommands.push("midi_connect");
+    await midiPending;
+    await route.fallback();
+  };
+  page.on("requestfinished", recordReady);
+  await page.route(midiConnectUrl, holdMidi);
+  try {
+    await page.reload();
+    await expect.poll(() => startupCommands, { timeout: 6000 }).toEqual(["app_ready", "midi_connect"]);
+    await page.getByRole("button", { name: "New song" }).click();
+    await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  } finally {
+    finishMidi();
+    await page.unroute(midiConnectUrl, holdMidi);
+    page.off("requestfinished", recordReady);
+    await page.evaluate(previous => {
+      if (previous === null) localStorage.removeItem("midi-setup");
+      else localStorage.setItem("midi-setup", previous);
+    }, previousSetup);
+  }
 });
